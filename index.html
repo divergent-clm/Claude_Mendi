@@ -3,33 +3,94 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Claude Mendi</title>
+    <title>Casquette AR</title>
 
     <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+
+    <script>
+      // Shader pour rendre le fond de la vidéo transparent (Chroma Key)
+      AFRAME.registerShader("chromakey", {
+        schema: {
+          src: { type: "map", is: "uniform" },
+          color: { type: "color", is: "uniform", default: "#00ff00" },
+          similarity: { type: "number", is: "uniform", default: 0.42 },
+          smoothness: { type: "number", is: "uniform", default: 0.08 }
+        },
+        vertexShader: `
+          varying vec2 vUV;
+          void main() {
+            vUV = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform sampler2D src;
+          uniform vec3 color;
+          uniform float similarity;
+          uniform float smoothness;
+          varying vec2 vUV;
+
+          void main() {
+            vec4 texColor = texture2D(src, vUV);
+            float dist = distance(texColor.rgb, color);
+            float alpha = smoothstep(similarity, similarity + smoothness, dist);
+            gl_FragColor = vec4(texColor.rgb, texColor.a * alpha);
+          }
+        `
+      });
+    </script>
 
     <style>
       body {
         margin: 0;
         overflow: hidden;
+        font-family: sans-serif;
       }
-      /* Bouton discret pour activer le son (obligatoire sur iPhone/Android) */
       #btn-son {
         position: fixed;
-        bottom: 24px;
+        top: 20px;
         left: 50%;
         transform: translateX(-50%);
         z-index: 1000;
-        padding: 12px 20px;
+        padding: 10px 18px;
         border: none;
-        border-radius: 30px;
+        border-radius: 25px;
         background: rgba(0, 0, 0, 0.75);
-        color: #ffffff;
-        font-family: sans-serif;
-        font-size: 15px;
+        color: #fff;
         font-weight: bold;
-        cursor: pointer;
         display: none;
+      }
+      /* Panneau de réglage visible uniquement avec ?debug=1 dans l'URL */
+      #debug-panel {
+        display: none;
+        position: fixed;
+        bottom: 12px;
+        left: 12px;
+        right: 12px;
+        z-index: 1001;
+        background: rgba(15, 15, 15, 0.88);
+        color: #fff;
+        padding: 12px;
+        border-radius: 12px;
+        font-size: 13px;
+      }
+      #debug-panel label {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 6px;
+      }
+      #debug-panel input[type="range"] {
+        width: 58%;
+      }
+      #debug-result {
+        margin-top: 8px;
+        padding: 6px;
+        background: #222;
+        border-radius: 6px;
+        font-family: monospace;
+        text-align: center;
+        color: #4ade80;
       }
     </style>
   </head>
@@ -37,18 +98,34 @@
   <body>
     <button id="btn-son">🔊 Activer le son</button>
 
+    <!-- Panneau de calibrage en direct -->
+    <div id="debug-panel">
+      <label>
+        <span>Hauteur (Y) : <b id="val-y">-0.50</b></span>
+        <input type="range" id="range-y" min="-2.0" max="1.0" step="0.05" value="-0.50" />
+      </label>
+      <label>
+        <span>Avancée visière (Z) : <b id="val-z">1.10</b></span>
+        <input type="range" id="range-z" min="0.0" max="2.5" step="0.05" value="1.10" />
+      </label>
+      <label>
+        <span>Taille (Scale) : <b id="val-s">1.20</b></span>
+        <input type="range" id="range-s" min="0.3" max="3.0" step="0.05" value="1.20" />
+      </label>
+      <div id="debug-result">position="0 -0.50 1.10" scale="1.20 1.20 1.20"</div>
+    </div>
+
     <a-scene
       mindar-image="imageTargetSrc: ./targets.mind; maxTrack: 1; filterMinCF: 0.0001; filterBeta: 30; missTolerance: 30;"
       color-space="sRGB"
-      renderer="colorManagement: true, physicallyCorrectLights: true"
+      renderer="colorManagement: true, physicallyCorrectLights: true, alpha: true"
       vr-mode-ui="enabled: false"
       device-orientation-permission-ui="enabled: false"
     >
-      <!-- Chargement de la vidéo -->
       <a-assets>
         <video
           id="video-casquette"
-          src="./claude-mendi.webm"
+          src="./claude-chill.mp4"
           preload="auto"
           loop
           muted
@@ -60,23 +137,23 @@
 
       <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
 
-      <!-- Cible : le logo de la casquette -->
       <a-entity id="cible-casquette" mindar-image-target="targetIndex: 0">
         <!--
-          width="1" correspond à la largeur exacte de votre logo.
-          Pour height, calculez : hauteur_video / largeur_video.
-          Exemples :
-          - Vidéo 16:9 horizontale -> height="0.5625"
-          - Vidéo carrée 1:1       -> height="1"
-          - Vidéo 9:16 verticale   -> height="1.777"
+          Ajustez height selon le format de votre vidéo :
+          - Vidéo verticale 9:16 -> width="1" height="1.777"
+          - Vidéo carrée 1:1       -> width="1" height="1"
+          - Vidéo horizontale 16:9 -> width="1" height="0.5625"
+          Modifiez color: #00ff00 si votre fond est d'une autre couleur (ex. #0000ff pour bleu).
         -->
-        <a-video
-          src="#video-casquette"
-          position="0 0 0.01"
-          rotation="0 0 0"
+        <a-plane
+          id="personnage-video"
+          position="0 -0.50 1.10"
+          rotation="-15 0 0"
+          scale="1.20 1.20 1.20"
           width="1"
-          height="0.5625"
-        ></a-video>
+          height="1.777"
+          material="shader: chromakey; src: #video-casquette; color: #00ff00; similarity: 0.42; smoothness: 0.08; transparent: true; side: double;"
+        ></a-plane>
       </a-entity>
     </a-scene>
 
@@ -84,27 +161,52 @@
       const cible = document.querySelector("#cible-casquette");
       const video = document.querySelector("#video-casquette");
       const btnSon = document.querySelector("#btn-son");
+      const plan = document.querySelector("#personnage-video");
 
-      // Lance la vidéo dès que la casquette est reconnue
+      // Gestion lecture / pause
       cible.addEventListener("targetFound", () => {
         video.play();
-        if (video.muted) {
-          btnSon.style.display = "block";
-        }
+        if (video.muted) btnSon.style.display = "block";
       });
 
-      // Met en pause quand la casquette sort du cadre
       cible.addEventListener("targetLost", () => {
         video.pause();
         btnSon.style.display = "none";
       });
 
-      // Active le son au clic sur le bouton
       btnSon.addEventListener("click", () => {
         video.muted = false;
         video.play();
         btnSon.style.display = "none";
       });
+
+      // Activation du mode réglage via ?debug=1 dans l'URL
+      if (new URLSearchParams(window.location.search).get("debug") === "1") {
+        const panel = document.querySelector("#debug-panel");
+        const rangeY = document.querySelector("#range-y");
+        const rangeZ = document.querySelector("#range-z");
+        const rangeS = document.querySelector("#range-s");
+        const result = document.querySelector("#debug-result");
+        panel.style.display = "block";
+
+        const updateTransform = () => {
+          const y = parseFloat(rangeY.value).toFixed(2);
+          const z = parseFloat(rangeZ.value).toFixed(2);
+          const s = parseFloat(rangeS.value).toFixed(2);
+
+          document.querySelector("#val-y").textContent = y;
+          document.querySelector("#val-z").textContent = z;
+          document.querySelector("#val-s").textContent = s;
+
+          plan.setAttribute("position", `0 ${y} ${z}`);
+          plan.setAttribute("scale", `${s} ${s} ${s}`);
+          result.textContent = `position="0 ${y} ${z}" scale="${s} ${s} ${s}"`;
+        };
+
+        rangeY.addEventListener("input", updateTransform);
+        rangeZ.addEventListener("input", updateTransform);
+        rangeS.addEventListener("input", updateTransform);
+      }
     </script>
   </body>
 </html>
