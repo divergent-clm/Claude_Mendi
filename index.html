@@ -1,16 +1,110 @@
-<html>
+<!DOCTYPE html>
+<html lang="fr">
   <head>
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <script src="https://cdn.jsdelivr.net/gh/hiukim/mind-ar-js@1.2.5/dist/mindar-image.prod.js"></script>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Claude Mendi</title>
+
     <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/gh/hiukim/mind-ar-js@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+
+    <style>
+      body {
+        margin: 0;
+        overflow: hidden;
+      }
+      /* Bouton discret pour activer le son (obligatoire sur iPhone/Android) */
+      #btn-son {
+        position: fixed;
+        bottom: 24px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 1000;
+        padding: 12px 20px;
+        border: none;
+        border-radius: 30px;
+        background: rgba(0, 0, 0, 0.75);
+        color: #ffffff;
+        font-family: sans-serif;
+        font-size: 15px;
+        font-weight: bold;
+        cursor: pointer;
+        display: none;
+      }
+    </style>
   </head>
+
   <body>
-    <a-scene mindar-image="imageTargetSrc: ./targets.mind;" vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
+    <button id="btn-son">🔊 Activer le son</button>
+
+    <a-scene
+      mindar-image="imageTargetSrc: ./targets.mind; maxTrack: 1; filterMinCF: 0.0001; filterBeta: 30; missTolerance: 30;"
+      color-space="sRGB"
+      renderer="colorManagement: true, physicallyCorrectLights: true"
+      vr-mode-ui="enabled: false"
+      device-orientation-permission-ui="enabled: false"
+    >
+      <!-- Chargement de la vidéo -->
+      <a-assets>
+        <video
+          id="video-casquette"
+          src="./claude-mendi.webm"
+          preload="auto"
+          loop
+          muted
+          playsinline
+          webkit-playsinline
+          crossorigin="anonymous"
+        ></video>
+      </a-assets>
+
       <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
-      <a-entity mindar-image-target="targetIndex: 0">
-        <a-plane color="blue" opaciy="0.5" position="0 0 0" height="0.552" width="1" rotation="0 0 0"></a-plane>
+
+      <!-- Cible : le logo de la casquette -->
+      <a-entity id="cible-casquette" mindar-image-target="targetIndex: 0">
+        <!--
+          width="1" correspond à la largeur exacte de votre logo.
+          Pour height, calculez : hauteur_video / largeur_video.
+          Exemples :
+          - Vidéo 16:9 horizontale -> height="0.5625"
+          - Vidéo carrée 1:1       -> height="1"
+          - Vidéo 9:16 verticale   -> height="1.777"
+        -->
+        <a-video
+          src="#video-casquette"
+          position="0 0 0.01"
+          rotation="0 0 0"
+          width="1"
+          height="0.5625"
+        ></a-video>
       </a-entity>
     </a-scene>
+
+    <script>
+      const cible = document.querySelector("#cible-casquette");
+      const video = document.querySelector("#video-casquette");
+      const btnSon = document.querySelector("#btn-son");
+
+      // Lance la vidéo dès que la casquette est reconnue
+      cible.addEventListener("targetFound", () => {
+        video.play();
+        if (video.muted) {
+          btnSon.style.display = "block";
+        }
+      });
+
+      // Met en pause quand la casquette sort du cadre
+      cible.addEventListener("targetLost", () => {
+        video.pause();
+        btnSon.style.display = "none";
+      });
+
+      // Active le son au clic sur le bouton
+      btnSon.addEventListener("click", () => {
+        video.muted = false;
+        video.play();
+        btnSon.style.display = "none";
+      });
+    </script>
   </body>
 </html>
